@@ -1,0 +1,701 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
+<meta name="apple-mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
+<meta name="apple-mobile-web-app-title" content="IronTrack"/>
+<meta name="theme-color" content="#0a0a0a"/>
+<title>IronTrack</title>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;600;700;800;900&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet"/>
+<style>
+  :root {
+    --red: #C0392B;
+    --red-bright: #E74C3C;
+    --red-dim: #7B241C;
+    --bg: #0a0a0a;
+    --surface: #141414;
+    --card: #1a1a1a;
+    --border: #2a2a2a;
+    --text: #ffffff;
+    --muted: #888888;
+    --green: #27AE60;
+    --green-dim: #1a5c3a;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: 'Barlow', sans-serif; }
+  input, button, textarea, select { font-family: 'Barlow', sans-serif; }
+  input[type=number]::-webkit-inner-spin-button,
+  input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; }
+  ::-webkit-scrollbar { width: 0; }
+
+  /* Utility */
+  .condensed { font-family: 'Barlow Condensed', sans-serif; }
+  .label { font-size: 10px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; color: var(--muted); }
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.2/babel.min.js"></script>
+
+<script type="text/babel">
+const { useState, useEffect, useRef } = React;
+const STORAGE_KEY = "irontrack_v4";
+const SESSION_TYPES = ["Lift", "Active Recovery"];
+const MUSCLE_GROUPS = ["Chest","Back","Shoulders","Biceps","Triceps","Legs","Core","Full Body"];
+const EXERCISE_LIBRARY = {
+  "Chest":["Barbell Bench Press","Dumbbell Bench Press","Incline Barbell Press","Incline Dumbbell Press","Decline Bench Press","Cable Fly","Dumbbell Fly","Pec Dec","Push-Up","Dips (Chest)"],
+  "Back":["Barbell Deadlift","Pull-Up","Chin-Up","Barbell Row","Dumbbell Row","Cable Row (Seated)","Lat Pulldown","T-Bar Row","Face Pull","Straight-Arm Pulldown","Rack Pull","Shrug"],
+  "Shoulders":["Barbell OHP","Dumbbell OHP","Arnold Press","Lateral Raise","Cable Lateral Raise","Front Raise","Rear Delt Fly","Upright Row","Machine Shoulder Press","Band Pull-Apart"],
+  "Biceps":["Barbell Curl","Dumbbell Curl","Hammer Curl","Incline Dumbbell Curl","Cable Curl","Preacher Curl","Concentration Curl","Spider Curl","EZ-Bar Curl"],
+  "Triceps":["Close-Grip Bench Press","Skull Crusher","Tricep Pushdown (Cable)","Overhead Tricep Extension","Dips (Triceps)","Kickback","JM Press","Diamond Push-Up"],
+  "Legs":["Barbell Squat","Front Squat","Leg Press","Romanian Deadlift","Bulgarian Split Squat","Hack Squat","Leg Extension","Leg Curl","Standing Calf Raise","Seated Calf Raise","Goblet Squat","Lunge","Step-Up","Hip Thrust","Glute Bridge","Sumo Deadlift"],
+  "Core":["Plank","Ab Wheel Rollout","Cable Crunch","Hanging Leg Raise","Decline Crunch","Russian Twist","Pallof Press","Dead Bug","Hollow Body Hold","Side Plank"],
+  "Full Body":["Power Clean","Clean & Press","Thruster","Kettlebell Swing","Farmer's Carry","Sled Push","Battle Ropes","Box Jump","Burpee","Turkish Get-Up"],
+  "Bodyweight":["Push-Up","Pull-Up","Chin-Up","Dips","Inverted Row","Pike Push-Up","Pistol Squat","Nordic Curl","Glute-Ham Raise","L-Sit","Muscle-Up"],
+};
+const BODYWEIGHT_SET = new Set(["Push-Up","Pull-Up","Chin-Up","Dips","Inverted Row","Pike Push-Up","Pistol Squat","Nordic Curl","Glute-Ham Raise","L-Sit","Muscle-Up","Burpee","Plank","Hollow Body Hold","Side Plank","Dead Bug","Hanging Leg Raise","Diamond Push-Up","Dips (Chest)","Dips (Triceps)"]);
+const ALL_EX = Object.entries(EXERCISE_LIBRARY).flatMap(([cat,moves])=>moves.map(m=>({name:m,category:cat})));
+
+// ── Design tokens (inline styles) ───────────────────────────────────────────
+const R = "#C0392B", RB = "#E74C3C", RD = "#7B241C";
+const BG = "#0a0a0a", SURF = "#141414", CARD = "#1a1a1a", BOR = "#2a2a2a";
+const TXT = "#ffffff", MUT = "#888888", GRN = "#27AE60", GRND = "#1a5c3a";
+
+const inp = { background:CARD, border:`1px solid ${BOR}`, color:TXT, padding:"11px 14px", borderRadius:8, fontSize:15, width:"100%", outline:"none", WebkitAppearance:"none" };
+const btnRed = { background:`linear-gradient(135deg, ${R}, ${RB})`, color:"#fff", border:"none", padding:"14px 20px", borderRadius:10, fontSize:14, fontWeight:700, letterSpacing:1, cursor:"pointer", textTransform:"uppercase", fontFamily:"'Barlow Condensed', sans-serif", width:"100%", display:"flex", alignItems:"center", justifyContent:"center", gap:8 };
+const btnSm = { background:CARD, color:MUT, border:`1px solid ${BOR}`, padding:"7px 14px", borderRadius:8, fontSize:12, fontWeight:600, cursor:"pointer", letterSpacing:0.5 };
+const card = { background:CARD, border:`1px solid ${BOR}`, borderRadius:12, padding:16, marginBottom:12 };
+
+function fmtDate(iso){return new Date(iso).toLocaleDateString("en-US",{weekday:"short",month:"short",day:"numeric"});}
+function fmtTime(iso){return new Date(iso).toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"});}
+function fmtMs(ms){const s=Math.floor(ms/1000);return `${Math.floor(s/60)}:${(s%60).toString().padStart(2,"0")}`;}
+function est1RM(w,r){w=parseFloat(w);r=parseFloat(r);if(!w||!r||r<=0)return 0;if(r===1)return w;return Math.round(w*(1+r/30));}
+
+function computePRs(sessions){
+  const prs={};
+  [...sessions].reverse().forEach(s=>{
+    (s.exercises||[]).forEach(ex=>{
+      if(!ex.name)return;
+      ex.sets.forEach(st=>{
+        const w=parseFloat(st.weight)||0,r=parseFloat(st.reps)||0;
+        if(!r)return;
+        const orm=est1RM(w,r),cur=prs[ex.name];
+        if(!cur||orm>cur.best1RM||(orm===cur.best1RM&&w>cur.bestWeight))
+          prs[ex.name]={bestWeight:w,bestReps:r,best1RM:orm,date:s.date,sessionType:s.type};
+      });
+    });
+  });
+  return prs;
+}
+function isSetPR(name,w,r,prs){const p=prs[name];if(!p)return false;return est1RM(w,r)>=p.best1RM&&parseFloat(w)>=p.bestWeight;}
+
+// ── Barbell SVG Logo ─────────────────────────────────────────────────────────
+function BarbellIcon({size=24,color=RB}){
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <rect x="10.5" y="3" width="3" height="18" rx="1.5" fill={color}/>
+      <rect x="1" y="8" width="4" height="8" rx="1" fill={color}/>
+      <rect x="19" y="8" width="4" height="8" rx="1" fill={color}/>
+      <rect x="0" y="10" width="3" height="4" rx="1" fill={color}/>
+      <rect x="21" y="10" width="3" height="4" rx="1" fill={color}/>
+      <rect x="5" y="7" width="5.5" height="10" rx="1" fill={color} opacity="0.8"/>
+      <rect x="13.5" y="7" width="5.5" height="10" rx="1" fill={color} opacity="0.8"/>
+    </svg>
+  );
+}
+
+// ── Logo Header ───────────────────────────────────────────────────────────────
+function Logo({subtitle}){
+  return (
+    <div style={{display:"flex",alignItems:"center",gap:10}}>
+      <BarbellIcon size={28} color={RB}/>
+      <div style={{fontFamily:"'Barlow Condensed',sans-serif",fontSize:26,fontWeight:900,letterSpacing:1,lineHeight:1}}>
+        IRON<span style={{color:RB}}>TRACK</span>
+      </div>
+      {subtitle&&<div style={{fontSize:11,color:MUT,marginLeft:4,paddingTop:2,fontWeight:600,letterSpacing:1}}>{subtitle}</div>}
+    </div>
+  );
+}
+
+// ── Rest Timer ────────────────────────────────────────────────────────────────
+function RestTimer({onDone}){
+  const [secs,setSecs]=useState(90),[init,setInit]=useState(90),[running,setRunning]=useState(true);
+  const ref=useRef(null);
+  useEffect(()=>{
+    clearInterval(ref.current);
+    if(running&&secs>0)ref.current=setInterval(()=>setSecs(s=>s-1),1000);
+    else if(secs===0){setRunning(false);onDone?.();}
+    return ()=>clearInterval(ref.current);
+  },[running,secs]);
+  function reset(t){clearInterval(ref.current);setInit(t);setSecs(t);setRunning(true);}
+  const r=44,circ=2*Math.PI*r;
+  return (
+    <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.95)",zIndex:1000,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",gap:20}}>
+      <div style={{fontFamily:"'Barlow Condensed',sans-serif",fontSize:12,color:MUT,letterSpacing:3,textTransform:"uppercase"}}>Rest Timer</div>
+      <div style={{position:"relative",width:130,height:130,display:"flex",alignItems:"center",justifyContent:"center"}}>
+        <svg width={130} height={130} style={{position:"absolute",transform:"rotate(-90deg)"}}>
+          <circle cx={65} cy={65} r={r} fill="none" stroke={BOR} strokeWidth={7}/>
+          <circle cx={65} cy={65} r={r} fill="none" stroke={RB} strokeWidth={7}
+            strokeDasharray={circ} strokeDashoffset={circ*(1-secs/init)} strokeLinecap="round"
+            style={{transition:"stroke-dashoffset 1s linear"}}/>
+        </svg>
+        <div style={{color:TXT,fontSize:38,fontWeight:800,fontFamily:"'Barlow Condensed',sans-serif"}}>{secs}</div>
+      </div>
+      <div style={{display:"flex",gap:8}}>
+        {[45,60,90,120].map(t=>(
+          <button key={t} onClick={()=>reset(t)} style={{...btnSm,borderColor:init===t?RB:BOR,color:init===t?RB:MUT,fontSize:11}}>{t}s</button>
+        ))}
+      </div>
+      <button onClick={onDone} style={{...btnSm,color:MUT,marginTop:4,padding:"9px 24px"}}>Skip Rest</button>
+    </div>
+  );
+}
+
+// ── Exercise Picker ──────────────────────────────────────────────────────────
+function ExercisePicker({currentName,onSelect,onClose,bodyweightOnly}){
+  const [search,setSearch]=useState("");
+  const [cat,setCat]=useState(bodyweightOnly?"Bodyweight":"All");
+  const cats=bodyweightOnly?["Bodyweight","Core"]:["All",...Object.keys(EXERCISE_LIBRARY)];
+  const filtered=ALL_EX.filter(e=>
+    (bodyweightOnly?["Bodyweight","Core"].includes(e.category):(cat==="All"||e.category===cat))&&
+    e.name.toLowerCase().includes(search.toLowerCase())
+  );
+  const grouped={};
+  filtered.forEach(e=>{(grouped[e.category]=grouped[e.category]||[]).push(e.name);});
+  return (
+    <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.98)",zIndex:900,display:"flex",flexDirection:"column"}}>
+      <div style={{background:SURF,borderBottom:`1px solid ${BOR}`,padding:"54px 16px 12px",flexShrink:0}}>
+        <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:12}}>
+          <div style={{fontFamily:"'Barlow Condensed',sans-serif",fontSize:18,fontWeight:700,letterSpacing:1}}>SELECT EXERCISE</div>
+          <button onClick={onClose} style={{background:"none",border:`1px solid ${BOR}`,color:MUT,cursor:"pointer",fontSize:16,width:32,height:32,borderRadius:8,display:"flex",alignItems:"center",justifyContent:"center"}}>✕</button>
+        </div>
+        <input style={{...inp,marginBottom:10}} placeholder="Search movements..." value={search} onChange={e=>setSearch(e.target.value)}/>
+        <div style={{display:"flex",gap:6,overflowX:"auto",paddingBottom:2}}>
+          {cats.map(c=>(
+            <button key={c} onClick={()=>setCat(c)} style={{...btnSm,whiteSpace:"nowrap",fontSize:11,padding:"5px 12px",
+              background:cat===c?R:CARD,color:cat===c?"#fff":MUT,borderColor:cat===c?R:BOR}}>{c}</button>
+          ))}
+        </div>
+      </div>
+      <div style={{overflowY:"auto",flex:1,padding:"0 16px 60px"}}>
+        {search&&!ALL_EX.some(e=>e.name.toLowerCase()===search.toLowerCase())&&(
+          <div onClick={()=>onSelect(search)} style={{padding:"14px 0",borderBottom:`1px solid ${BOR}`,cursor:"pointer",color:RB,fontSize:14,fontWeight:600}}>
+            + Use "{search}"
+          </div>
+        )}
+        {Object.entries(grouped).map(([c,names])=>(
+          <div key={c}>
+            <div style={{fontSize:10,color:MUT,fontWeight:700,letterSpacing:2,textTransform:"uppercase",padding:"14px 0 6px"}}>{c}</div>
+            {names.map(name=>(
+              <div key={name} onClick={()=>onSelect(name)} style={{
+                padding:"14px 0",borderBottom:`1px solid ${BOR}`,cursor:"pointer",fontSize:15,fontWeight:500,
+                color:name===currentName?RB:TXT,display:"flex",justifyContent:"space-between",alignItems:"center"
+              }}>
+                <span>{name}</span>
+                {name===currentName&&<span style={{color:RB,fontWeight:700}}>✓</span>}
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ── Exercise Card ─────────────────────────────────────────────────────────────
+function ExerciseCard({ex,onUpdate,onRemove,onAddSet,onRemoveSet,onUpdateSet,onRest,bodyweightOnly}){
+  const [showPicker,setShowPicker]=useState(!ex.name);
+  const isBW=BODYWEIGHT_SET.has(ex.name);
+  const done=ex.sets.filter(s=>s.completed).length;
+  return (
+    <div style={card}>
+      {showPicker&&<ExercisePicker currentName={ex.name} bodyweightOnly={bodyweightOnly}
+        onSelect={name=>{onUpdate(ex.id,"name",name);setShowPicker(false);}}
+        onClose={()=>setShowPicker(false)}/>}
+
+      <div style={{display:"flex",gap:8,marginBottom:12,alignItems:"center"}}>
+        <button onClick={()=>setShowPicker(true)} style={{
+          flex:1,background:SURF,border:`1px solid ${BOR}`,color:ex.name?TXT:MUT,
+          padding:"11px 14px",borderRadius:8,fontSize:14,fontWeight:ex.name?600:400,
+          textAlign:"left",cursor:"pointer",display:"flex",justifyContent:"space-between",alignItems:"center"
+        }}>
+          <span>{ex.name||"Tap to select exercise..."}</span>
+          <span style={{color:RB,fontSize:12,fontWeight:700}}>▼</span>
+        </button>
+        <button onClick={()=>onRemove(ex.id)} style={{background:"none",border:`1px solid #5a2020`,color:"#E74C3C",padding:"8px 11px",borderRadius:8,cursor:"pointer",fontSize:15,lineHeight:1}}>✕</button>
+      </div>
+
+      <div style={{display:"flex",flexWrap:"wrap",gap:5,marginBottom:14}}>
+        {MUSCLE_GROUPS.map(m=>{
+          const on=ex.muscles?.includes(m);
+          return <button key={m} onClick={()=>{const h=ex.muscles?.includes(m);onUpdate(ex.id,"muscles",h?ex.muscles.filter(x=>x!==m):[...(ex.muscles||[]),m]);}}
+            style={{...btnSm,padding:"4px 10px",fontSize:11,background:on?R:CARD,color:on?"#fff":MUT,borderColor:on?R:BOR}}>{m}</button>;
+        })}
+      </div>
+
+      <div style={{display:"grid",gridTemplateColumns:isBW?"36px 1fr 52px 32px":"36px 1fr 1fr 52px 32px",gap:6,marginBottom:6}}>
+        <div style={{fontSize:10,color:MUT,textAlign:"center",fontWeight:700}}>#</div>
+        {!isBW&&<div style={{fontSize:10,color:MUT,textAlign:"center",fontWeight:700,letterSpacing:1}}>WEIGHT (LBS)</div>}
+        <div style={{fontSize:10,color:MUT,textAlign:"center",fontWeight:700,letterSpacing:1}}>REPS</div>
+        <div/><div/>
+      </div>
+
+      {ex.sets.map((st,si)=>{
+        const d=st.completed;
+        return (
+          <div key={si} style={{display:"grid",gridTemplateColumns:isBW?"36px 1fr 52px 32px":"36px 1fr 1fr 52px 32px",gap:6,marginBottom:7,alignItems:"center",opacity:d?0.45:1}}>
+            <div onClick={()=>onUpdateSet(ex.id,si,"completed",!d)} style={{width:30,height:30,borderRadius:8,background:d?GRN:SURF,border:`2px solid ${d?GRN:BOR}`,display:"flex",alignItems:"center",justifyContent:"center",fontSize:12,color:d?"#fff":MUT,fontWeight:700,cursor:"pointer"}}>
+              {d?"✓":si+1}
+            </div>
+            {!isBW&&<input type="number" style={{...inp,padding:"9px 4px",textAlign:"center",fontSize:17,fontWeight:700,borderRadius:8}} placeholder="lbs" value={st.weight} onChange={e=>onUpdateSet(ex.id,si,"weight",e.target.value)}/>}
+            <input type="number" style={{...inp,padding:"9px 4px",textAlign:"center",fontSize:17,fontWeight:700,borderRadius:8}} placeholder="reps" value={st.reps} onChange={e=>onUpdateSet(ex.id,si,"reps",e.target.value)}/>
+            <button onClick={()=>onUpdateSet(ex.id,si,"completed",!d)} style={{background:d?GRN:SURF,border:`1px solid ${d?GRN:BOR}`,color:d?"#fff":MUT,borderRadius:8,padding:"7px 0",fontSize:10,fontWeight:700,cursor:"pointer",textAlign:"center",letterSpacing:0.5}}>{d?"✓":"LOG"}</button>
+            <button onClick={()=>onRemoveSet(ex.id,si)} style={{background:"none",border:"none",color:MUT,cursor:"pointer",fontSize:16,padding:0,textAlign:"center"}}>✕</button>
+          </div>
+        );
+      })}
+
+      {ex.sets.length>0&&(
+        <div style={{marginBottom:12,marginTop:6}}>
+          <div style={{display:"flex",justifyContent:"space-between",fontSize:10,color:MUT,fontWeight:700,marginBottom:4,letterSpacing:1}}>
+            <span>SETS COMPLETED</span>
+            <span style={{color:done===ex.sets.length&&ex.sets.length>0?GRN:MUT}}>{done}/{ex.sets.length}</span>
+          </div>
+          <div style={{height:4,background:SURF,borderRadius:2,overflow:"hidden"}}>
+            <div style={{height:"100%",width:`${ex.sets.length?(done/ex.sets.length)*100:0}%`,background:`linear-gradient(90deg,${R},${RB})`,borderRadius:2,transition:"width 0.3s ease"}}/>
+          </div>
+        </div>
+      )}
+
+      <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
+        <button onClick={()=>onAddSet(ex.id)} style={btnSm}>+ Set</button>
+        <button onClick={onRest} style={{...btnSm,color:RB,borderColor:RD}}>⏱ Rest</button>
+        {ex.sets.some(s=>!s.completed&&(s.reps||s.weight))&&(
+          <button onClick={()=>ex.sets.forEach((_,i)=>{if(!ex.sets[i].completed)onUpdateSet(ex.id,i,"completed",true);})} style={{...btnSm,color:GRN,borderColor:GRND}}>✓ All Done</button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ── Cardio Block ──────────────────────────────────────────────────────────────
+function CardioBlock({cardio,onChange,onRemove}){
+  const fields=[{key:"duration",label:"Duration",unit:"min"},{key:"distance",label:"Distance",unit:"miles"},{key:"speed",label:"Speed",unit:"mph"},{key:"incline",label:"Incline",unit:"%"}];
+  return (
+    <div style={card}>
+      <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:14}}>
+        <div style={{fontFamily:"'Barlow Condensed',sans-serif",fontSize:16,fontWeight:700,letterSpacing:1,display:"flex",alignItems:"center",gap:8}}>
+          🚶 WALK / RUN
+        </div>
+        <button onClick={onRemove} style={{background:"none",border:`1px solid #5a2020`,color:RB,padding:"4px 9px",borderRadius:7,cursor:"pointer",fontSize:13,fontWeight:600}}>✕</button>
+      </div>
+      <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10}}>
+        {fields.map(f=>(
+          <div key={f.key}>
+            <div style={{fontSize:10,color:MUT,fontWeight:700,letterSpacing:2,marginBottom:5}}>{f.label.toUpperCase()} ({f.unit})</div>
+            <input type="number" style={{...inp,padding:"10px",textAlign:"center",fontSize:18,fontWeight:700}} placeholder="—"
+              value={cardio[f.key]||""} onChange={e=>onChange({...cardio,[f.key]:e.target.value})}/>
+          </div>
+        ))}
+      </div>
+      <div style={{marginTop:12}}>
+        <div style={{fontSize:10,color:MUT,fontWeight:700,letterSpacing:2,marginBottom:5}}>NOTES</div>
+        <input style={{...inp,fontSize:14}} placeholder="e.g. treadmill, outdoor, intervals..."
+          value={cardio.notes||""} onChange={e=>onChange({...cardio,notes:e.target.value})}/>
+      </div>
+    </div>
+  );
+}
+
+// ── Stat Box ──────────────────────────────────────────────────────────────────
+function StatBox({label,value,sub,accent}){
+  return (
+    <div style={{background:SURF,borderRadius:10,padding:"12px 8px",textAlign:"center",border:`1px solid ${BOR}`}}>
+      <div style={{fontSize:9,color:MUT,fontWeight:700,letterSpacing:2,textTransform:"uppercase",marginBottom:4}}>{label}</div>
+      <div style={{fontSize:20,fontWeight:800,color:accent||TXT,fontFamily:"'Barlow Condensed',sans-serif"}}>{value}</div>
+      {sub&&<div style={{fontSize:10,color:MUT,marginTop:2}}>{sub}</div>}
+    </div>
+  );
+}
+
+// ── PRs View ──────────────────────────────────────────────────────────────────
+function PRsView({sessions}){
+  const [search,setSearch]=useState("");
+  const [sortBy,setSortBy]=useState("name");
+  const prs=computePRs(sessions);
+  const entries=Object.entries(prs)
+    .filter(([n])=>n.toLowerCase().includes(search.toLowerCase()))
+    .sort(([a,pa],[b,pb])=>{
+      if(sortBy==="oneRM")return pb.best1RM-pa.best1RM;
+      if(sortBy==="date")return new Date(pb.date)-new Date(pa.date);
+      return a.localeCompare(b);
+    });
+  const getCat=n=>{for(const[c,ms]of Object.entries(EXERCISE_LIBRARY))if(ms.includes(n))return c;return "Other";};
+  const grouped={};
+  if(sortBy==="name"&&!search)entries.forEach(([n,pr])=>{const c=getCat(n);(grouped[c]=grouped[c]||[]).push([n,pr]);});
+  const useGrouped=sortBy==="name"&&!search&&Object.keys(grouped).length>0;
+
+  function PRCard({name,pr}){
+    const isBW=BODYWEIGHT_SET.has(name);
+    return (
+      <div style={{...card,marginBottom:10}}>
+        <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:12}}>
+          <div style={{flex:1,marginRight:10}}>
+            <div style={{fontSize:16,fontWeight:700,color:TXT,marginBottom:3}}>{name}</div>
+            <div style={{fontSize:10,color:MUT,fontWeight:600,letterSpacing:1,textTransform:"uppercase"}}>{fmtDate(pr.date)} · {pr.sessionType}</div>
+          </div>
+          <div style={{background:"#2a1500",border:`1px solid ${RB}`,borderRadius:6,padding:"3px 8px",fontSize:14}}>🏆</div>
+        </div>
+        <div style={{display:"grid",gridTemplateColumns:isBW?"1fr 1fr":"1fr 1fr 1fr",gap:8}}>
+          {!isBW&&<StatBox label="Best Weight" value={pr.bestWeight} sub={`lbs × ${pr.bestReps} reps`} accent={RB}/>}
+          {!isBW&&<StatBox label="Est. 1RM" value={pr.best1RM} sub="lbs (Epley)"/>}
+          <StatBox label="Best Set" value={pr.bestReps} sub={isBW?"reps":`reps @ ${pr.bestWeight}lbs`}/>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div style={{background:BG,minHeight:"100vh",color:TXT,paddingBottom:80}}>
+      <div style={{background:SURF,borderBottom:`1px solid ${BOR}`,padding:"54px 16px 16px"}}>
+        <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:14}}>
+          <div>
+            <div style={{fontSize:11,color:MUT,fontWeight:700,letterSpacing:2,textTransform:"uppercase",marginBottom:3}}>Personal Records</div>
+            <div style={{fontFamily:"'Barlow Condensed',sans-serif",fontSize:24,fontWeight:800}}>{entries.length} EXERCISES TRACKED</div>
+          </div>
+          <div style={{fontSize:28}}>🏆</div>
+        </div>
+        <input style={{...inp,marginBottom:12}} placeholder="Search exercises..." value={search} onChange={e=>setSearch(e.target.value)}/>
+        <div style={{display:"flex",gap:6}}>
+          {[["name","A–Z"],["date","Recent"],["oneRM","Top 1RM"]].map(([val,label])=>(
+            <button key={val} onClick={()=>setSortBy(val)} style={{...btnSm,fontSize:11,padding:"5px 12px",
+              background:sortBy===val?R:CARD,color:sortBy===val?"#fff":MUT,borderColor:sortBy===val?R:BOR}}>{label}</button>
+          ))}
+        </div>
+      </div>
+      <div style={{padding:16}}>
+        {sessions.length===0&&<div style={{color:MUT,textAlign:"center",padding:"60px 0",fontSize:14}}>No sessions yet.<br/>Log workouts to see your PRs.</div>}
+        {entries.length===0&&sessions.length>0&&<div style={{color:MUT,textAlign:"center",padding:"40px 0",fontSize:14}}>No exercises match "{search}"</div>}
+        {useGrouped
+          ?Object.entries(grouped).map(([c,items])=>(
+            <div key={c}>
+              <div style={{fontSize:10,color:MUT,fontWeight:700,letterSpacing:2,textTransform:"uppercase",padding:"14px 0 8px"}}>{c}</div>
+              {items.map(([n,pr])=><PRCard key={n} name={n} pr={pr}/>)}
+            </div>
+          ))
+          :entries.map(([n,pr])=><PRCard key={n} name={n} pr={pr}/>)
+        }
+      </div>
+    </div>
+  );
+}
+
+// ── Nav Bar ───────────────────────────────────────────────────────────────────
+function NavBar({view,setView}){
+  const tabs=[
+    {v:"log", icon:<BarbellIcon size={20} color={view==="log"?RB:MUT}/>, label:"Start"},
+    {v:"history", icon:<span style={{fontSize:18}}>📋</span>, label:"History"},
+    {v:"prs", icon:<span style={{fontSize:18}}>🏆</span>, label:"PRs"},
+  ];
+  return (
+    <div style={{position:"fixed",bottom:0,left:0,right:0,background:SURF,borderTop:`1px solid ${BOR}`,display:"flex",justifyContent:"space-around",padding:"10px 0 28px",zIndex:50}}>
+      {tabs.map(({v,icon,label})=>(
+        <button key={v} onClick={()=>setView(v)} style={{background:"none",border:"none",cursor:"pointer",color:view===v?RB:MUT,display:"flex",flexDirection:"column",alignItems:"center",gap:3,padding:"0 16px",minWidth:60}}>
+          {icon}
+          <span style={{fontSize:9,fontWeight:700,letterSpacing:1,textTransform:"uppercase",fontFamily:"'Barlow Condensed',sans-serif"}}>{label}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+// ── Session Header ────────────────────────────────────────────────────────────
+function SessionHeader({title,elapsed,doneSets,totalSets,onFinish}){
+  return (
+    <div style={{background:SURF,borderBottom:`1px solid ${BOR}`,padding:"50px 16px 14px",position:"sticky",top:0,zIndex:10}}>
+      <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:totalSets>0?10:0}}>
+        <div>
+          <div style={{fontSize:10,color:MUT,fontWeight:700,letterSpacing:2,textTransform:"uppercase",marginBottom:2}}>{title}</div>
+          <div style={{fontFamily:"'Barlow Condensed',sans-serif",fontSize:32,fontWeight:800,color:RB,lineHeight:1}}>{fmtMs(elapsed)}</div>
+        </div>
+        <button onClick={onFinish} style={{...btnRed,width:"auto",padding:"12px 22px",fontSize:13,borderRadius:10}}>FINISH</button>
+      </div>
+      {totalSets>0&&(
+        <div>
+          <div style={{display:"flex",justifyContent:"space-between",fontSize:10,color:MUT,fontWeight:700,letterSpacing:1,marginBottom:5}}>
+            <span>SESSION PROGRESS</span><span style={{color:doneSets===totalSets?GRN:MUT}}>{doneSets}/{totalSets} SETS</span>
+          </div>
+          <div style={{height:4,background:BOR,borderRadius:2}}>
+            <div style={{height:"100%",width:`${(doneSets/totalSets)*100}%`,background:`linear-gradient(90deg,${R},${RB})`,borderRadius:2,transition:"width 0.3s ease"}}/>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── Main App ──────────────────────────────────────────────────────────────────
+function App(){
+  const [view,setView]=useState("log");
+  const [sessions,setSessions]=useState(()=>{try{return JSON.parse(localStorage.getItem(STORAGE_KEY))||[];}catch{return [];}});
+  const [active,setActive]=useState(null);
+  const [showRest,setShowRest]=useState(false);
+  const [start,setStart]=useState(null);
+  const [elapsed,setElapsed]=useState(0);
+
+  useEffect(()=>{localStorage.setItem(STORAGE_KEY,JSON.stringify(sessions));},[sessions]);
+  useEffect(()=>{
+    if(!active)return;
+    const t=setInterval(()=>setElapsed(Date.now()-start),1000);
+    return ()=>clearInterval(t);
+  },[active,start]);
+
+  function startSession(type){
+    const now=Date.now();setStart(now);setElapsed(0);
+    setActive({id:now,type,date:new Date().toISOString(),exercises:[],cardioBlocks:[],notes:"",soreness:""});
+    setView("session");
+  }
+  function finish(){setSessions(prev=>[{...active,duration:elapsed},...prev]);setActive(null);setView("history");}
+
+  const vol=s=>(s.exercises||[]).reduce((a,e)=>a+e.sets.reduce((b,st)=>b+(parseFloat(st.weight)||0)*(parseFloat(st.reps)||0),0),0);
+  const doneSets=s=>(s.exercises||[]).reduce((a,e)=>a+e.sets.filter(st=>st.completed).length,0);
+  const totalSets=s=>(s.exercises||[]).reduce((a,e)=>a+e.sets.length,0);
+  const allPRs=computePRs(sessions);
+
+  function upEx(id,f,v){setActive(s=>({...s,exercises:s.exercises.map(e=>e.id===id?{...e,[f]:v}:e)}));}
+  function addSet(id){setActive(s=>({...s,exercises:s.exercises.map(e=>e.id===id?{...e,sets:[...e.sets,{reps:"",weight:"",completed:false}]}:e)}));}
+  function upSet(id,si,f,v){setActive(s=>({...s,exercises:s.exercises.map(e=>e.id===id?{...e,sets:e.sets.map((st,i)=>i===si?{...st,[f]:v}:st)}:e)}));}
+  function rmEx(id){setActive(s=>({...s,exercises:s.exercises.filter(e=>e.id!==id)}));}
+  function rmSet(id,si){setActive(s=>({...s,exercises:s.exercises.map(e=>e.id===id?{...e,sets:e.sets.filter((_,i)=>i!==si)}:e)}));}
+
+  // ── PRs ──────────────────────────────────────────────────────────────────
+  if(view==="prs") return <div style={{background:BG,minHeight:"100vh"}}><PRsView sessions={sessions}/><NavBar view={view} setView={setView}/></div>;
+
+  // ── Active Session ──────────────────────────────────────────────────────
+  if(view==="session"&&active){
+
+    if(active.type==="Active Recovery"){
+      const addCardio=()=>setActive(s=>({...s,cardioBlocks:[...(s.cardioBlocks||[]),{id:Date.now(),duration:"",distance:"",speed:"",incline:"",notes:""}]}));
+      const upCardio=(id,val)=>setActive(s=>({...s,cardioBlocks:s.cardioBlocks.map(c=>c.id===id?val:c)}));
+      const rmCardio=(id)=>setActive(s=>({...s,cardioBlocks:(s.cardioBlocks||[]).filter(c=>c.id!==id)}));
+      const addBW=()=>setActive(s=>({...s,exercises:[...(s.exercises||[]),{id:Date.now(),name:"",muscles:[],sets:[{reps:"",weight:"",completed:false}]}]}));
+      return (
+        <div style={{background:BG,minHeight:"100vh",color:TXT,paddingBottom:100}}>
+          {showRest&&<RestTimer onDone={()=>setShowRest(false)}/>}
+          <SessionHeader title="Active Recovery" elapsed={elapsed} doneSets={doneSets(active)} totalSets={totalSets(active)} onFinish={finish}/>
+          <div style={{padding:16}}>
+            <input style={{...inp,marginBottom:16}} placeholder="Soreness / going-in notes..."
+              value={active.soreness||""} onChange={e=>setActive(s=>({...s,soreness:e.target.value}))}/>
+            <div style={{fontSize:10,color:MUT,fontWeight:700,letterSpacing:2,textTransform:"uppercase",marginBottom:10}}>Walk / Run</div>
+            {(active.cardioBlocks||[]).map(c=>(
+              <CardioBlock key={c.id} cardio={c} onChange={val=>upCardio(c.id,val)} onRemove={()=>rmCardio(c.id)}/>
+            ))}
+            <button onClick={addCardio} style={{...btnSm,width:"100%",marginBottom:20,padding:"12px",color:RB,borderColor:RD,fontSize:13,fontWeight:700,letterSpacing:1}}>+ ADD WALK / RUN</button>
+            <div style={{fontSize:10,color:MUT,fontWeight:700,letterSpacing:2,textTransform:"uppercase",marginBottom:10}}>Bodyweight</div>
+            {(active.exercises||[]).map(ex=>(
+              <ExerciseCard key={ex.id} ex={ex} bodyweightOnly
+                onUpdate={upEx} onRemove={rmEx} onAddSet={addSet} onRemoveSet={rmSet} onUpdateSet={upSet} onRest={()=>setShowRest(true)}/>
+            ))}
+            <button onClick={addBW} style={{...btnSm,width:"100%",marginBottom:16,padding:"12px",fontSize:13,fontWeight:700,letterSpacing:1}}>+ ADD BODYWEIGHT EXERCISE</button>
+            <textarea style={{...inp,minHeight:80,resize:"none",fontSize:14}} placeholder="Session notes..."
+              value={active.notes||""} onChange={e=>setActive(s=>({...s,notes:e.target.value}))}/>
+          </div>
+        </div>
+      );
+    }
+
+    // LIFT
+    const addEx=()=>setActive(s=>({...s,exercises:[...s.exercises,{id:Date.now(),name:"",muscles:[],sets:[{reps:"",weight:"",completed:false}]}]}));
+    return (
+      <div style={{background:BG,minHeight:"100vh",color:TXT,paddingBottom:100}}>
+        {showRest&&<RestTimer onDone={()=>setShowRest(false)}/>}
+        <SessionHeader title={active.type} elapsed={elapsed} doneSets={doneSets(active)} totalSets={totalSets(active)} onFinish={finish}/>
+        <div style={{padding:16}}>
+          <input style={{...inp,marginBottom:12}} placeholder="Soreness / going-in notes..."
+            value={active.soreness} onChange={e=>setActive(s=>({...s,soreness:e.target.value}))}/>
+          {active.exercises.map(ex=>(
+            <ExerciseCard key={ex.id} ex={ex}
+              onUpdate={upEx} onRemove={rmEx} onAddSet={addSet} onRemoveSet={rmSet} onUpdateSet={upSet} onRest={()=>setShowRest(true)}/>
+          ))}
+          <button onClick={addEx} style={{...btnRed,marginBottom:12}}>
+            <span style={{fontSize:18,lineHeight:1}}>+</span> ADD EXERCISE
+          </button>
+          <textarea style={{...inp,minHeight:80,resize:"none",fontSize:14}} placeholder="Session notes..."
+            value={active.notes} onChange={e=>setActive(s=>({...s,notes:e.target.value}))}/>
+        </div>
+      </div>
+    );
+  }
+
+  // ── History ────────────────────────────────────────────────────────────────
+  if(view==="history"){
+    return (
+      <div style={{background:BG,minHeight:"100vh",color:TXT,paddingBottom:80}}>
+        <div style={{background:SURF,borderBottom:`1px solid ${BOR}`,padding:"54px 16px 16px"}}>
+          <div style={{fontSize:11,color:MUT,fontWeight:700,letterSpacing:2,textTransform:"uppercase",marginBottom:3}}>Training Log</div>
+          <div style={{fontFamily:"'Barlow Condensed',sans-serif",fontSize:26,fontWeight:800}}>{sessions.length} SESSIONS</div>
+        </div>
+        <div style={{padding:16}}>
+          {sessions.length===0&&<div style={{color:MUT,textAlign:"center",padding:"60px 0",fontSize:14}}>No sessions yet.<br/>Start training to build your log.</div>}
+          {sessions.map(s=>(
+            <div key={s.id} style={card}>
+              <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:12}}>
+                <div>
+                  <div style={{fontSize:10,color:RB,fontWeight:700,letterSpacing:2,textTransform:"uppercase",marginBottom:3}}>{s.type}</div>
+                  <div style={{fontFamily:"'Barlow Condensed',sans-serif",fontSize:20,fontWeight:700}}>{fmtDate(s.date)}</div>
+                  <div style={{fontSize:12,color:MUT,marginTop:2}}>{fmtTime(s.date)} · {fmtMs(s.duration||0)}</div>
+                </div>
+                <button onClick={()=>setSessions(p=>p.filter(x=>x.id!==s.id))}
+                  style={{background:"none",border:`1px solid #5a2020`,color:RB,padding:"6px 10px",borderRadius:8,cursor:"pointer",fontSize:12,fontWeight:600}}>✕</button>
+              </div>
+
+              {s.type==="Active Recovery"?(
+                <div>
+                  {(s.cardioBlocks||[]).map((c,i)=>(
+                    <div key={i} style={{marginBottom:10,borderLeft:`3px solid ${R}`,paddingLeft:12}}>
+                      <div style={{fontSize:13,fontWeight:700,marginBottom:6}}>🚶 Walk / Run{(s.cardioBlocks||[]).length>1?` #${i+1}`:""}</div>
+                      <div style={{display:"flex",flexWrap:"wrap",gap:6}}>
+                        {[["⏱",c.duration,"min"],["📍",c.distance,"mi"],["⚡",c.speed,"mph"],["📐",c.incline,"%"]].map(([icon,val,unit])=>
+                          val?<span key={unit} style={{background:SURF,border:`1px solid ${BOR}`,borderRadius:6,padding:"4px 10px",fontSize:11,color:MUT,fontWeight:600}}>{icon} {val}{unit}</span>:null
+                        )}
+                      </div>
+                      {c.notes&&<div style={{fontSize:11,color:MUT,marginTop:5}}>{c.notes}</div>}
+                    </div>
+                  ))}
+                  {(s.exercises||[]).map(e=>(
+                    <div key={e.id} style={{marginBottom:8,borderLeft:`3px solid ${BOR}`,paddingLeft:12}}>
+                      <div style={{fontSize:13,fontWeight:700,marginBottom:5}}>{e.name||"Unnamed"}</div>
+                      <div style={{display:"flex",flexWrap:"wrap",gap:5}}>
+                        {e.sets.map((st,si)=>(
+                          <div key={si} style={{background:st.completed?GRND:SURF,border:`1px solid ${st.completed?GRN:BOR}`,borderRadius:6,padding:"4px 9px",fontSize:11,color:st.completed?"#a8f0c0":MUT,fontWeight:600}}>{st.reps||"—"} reps</div>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ):(
+                <div>
+                  <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr 1fr",gap:8,marginBottom:14}}>
+                    {[["Exercises",(s.exercises||[]).length],["Sets Done",doneSets(s)],["Total Sets",totalSets(s)],["Volume",`${(vol(s)/1000).toFixed(1)}k`]].map(([l,v])=>(
+                      <StatBox key={l} label={l} value={v}/>
+                    ))}
+                  </div>
+                  {(s.exercises||[]).map(e=>{
+                    const hasPR=e.sets.some(st=>isSetPR(e.name,st.weight,st.reps,allPRs));
+                    return (
+                      <div key={e.id} style={{marginBottom:12,borderLeft:`3px solid ${hasPR?RB:BOR}`,paddingLeft:12}}>
+                        <div style={{display:"flex",justifyContent:"space-between",fontSize:14,fontWeight:700,marginBottom:4}}>
+                          <span style={{display:"flex",alignItems:"center",gap:6}}>{e.name||"Unnamed"}{hasPR&&<span style={{fontSize:13}}>🏆</span>}</span>
+                          <span style={{color:MUT,fontWeight:500,fontSize:12}}>{e.sets.filter(st=>st.completed).length}/{e.sets.length}</span>
+                        </div>
+                        {e.muscles?.length>0&&<div style={{fontSize:10,color:RD,fontWeight:600,letterSpacing:1,marginBottom:6,textTransform:"uppercase"}}>{e.muscles.join(" · ")}</div>}
+                        <div style={{display:"flex",flexWrap:"wrap",gap:5}}>
+                          {e.sets.map((st,si)=>{
+                            const isPR=isSetPR(e.name,st.weight,st.reps,allPRs);
+                            return <div key={si} style={{background:isPR?"#2a1500":st.completed?GRND:SURF,border:`1px solid ${isPR?RB:st.completed?GRN:BOR}`,borderRadius:6,padding:"4px 9px",fontSize:11,color:isPR?RB:st.completed?"#a8f0c0":MUT,fontWeight:600,display:"flex",alignItems:"center",gap:4}}>
+                              {isPR&&<span style={{fontSize:10}}>🏆</span>}
+                              {st.weight?`${st.weight}×${st.reps}`:`${st.reps||"—"} reps`}
+                            </div>;
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+              {s.notes&&<div style={{fontSize:12,color:MUT,borderTop:`1px solid ${BOR}`,paddingTop:10,marginTop:6}}>{s.notes}</div>}
+              {s.soreness&&<div style={{fontSize:12,color:MUT,marginTop:5}}>⚡ {s.soreness}</div>}
+            </div>
+          ))}
+        </div>
+        <NavBar view={view} setView={setView}/>
+      </div>
+    );
+  }
+
+  // ── Home ──────────────────────────────────────────────────────────────────
+  const weekAgo=Date.now()-7*24*60*60*1000;
+  const week=sessions.filter(s=>s.id>weekAgo);
+  const weekVol=week.reduce((a,s)=>a+vol(s),0);
+  const weekSets=week.reduce((a,s)=>a+doneSets(s),0);
+
+  return (
+    <div style={{background:BG,minHeight:"100vh",color:TXT,paddingBottom:80}}>
+      {/* Hero Header */}
+      <div style={{background:SURF,borderBottom:`1px solid ${BOR}`,padding:"54px 16px 20px"}}>
+        <div style={{display:"flex",alignItems:"center",justifyContent:"space-between"}}>
+          <Logo/>
+          <div style={{fontSize:11,color:MUT,fontWeight:600}}>{new Date().toLocaleDateString("en-US",{weekday:"short",month:"short",day:"numeric"})}</div>
+        </div>
+      </div>
+
+      <div style={{padding:16}}>
+        {/* Weekly summary */}
+        {sessions.length>0&&(
+          <div style={{...card,marginBottom:20}}>
+            <div style={{fontSize:10,color:MUT,fontWeight:700,letterSpacing:2,textTransform:"uppercase",marginBottom:12}}>This Week</div>
+            <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:8}}>
+              <StatBox label="Sessions" value={week.length} accent={RB}/>
+              <StatBox label="Sets Done" value={weekSets} accent={RB}/>
+              <StatBox label="Volume" value={`${(weekVol/1000).toFixed(1)}k`} sub="lbs" accent={RB}/>
+            </div>
+          </div>
+        )}
+
+        {/* Start session */}
+        <div style={{fontSize:10,color:MUT,fontWeight:700,letterSpacing:2,textTransform:"uppercase",marginBottom:12}}>Start Session</div>
+        <div style={{display:"flex",flexDirection:"column",gap:10,marginBottom:24}}>
+          <button onClick={()=>startSession("Lift")} style={{...btnRed,padding:"18px 20px",fontSize:15,letterSpacing:1.5,borderRadius:12}}>
+            <BarbellIcon size={20} color="#fff"/> START LIFT SESSION
+          </button>
+          <button onClick={()=>startSession("Active Recovery")} style={{
+            background:CARD,border:`1px solid ${BOR}`,color:TXT,padding:"16px 20px",borderRadius:12,
+            fontSize:14,fontWeight:600,cursor:"pointer",textAlign:"left",display:"flex",justifyContent:"space-between",alignItems:"center",
+            fontFamily:"'Barlow Condensed',sans-serif",letterSpacing:1
+          }}>
+            <span style={{display:"flex",alignItems:"center",gap:10}}><span style={{fontSize:18}}>🚶</span> ACTIVE RECOVERY</span>
+            <span style={{color:MUT,fontSize:18}}>›</span>
+          </button>
+        </div>
+
+        {/* Last session */}
+        {sessions.length>0&&(
+          <>
+            <div style={{fontSize:10,color:MUT,fontWeight:700,letterSpacing:2,textTransform:"uppercase",marginBottom:12}}>Last Session</div>
+            <div style={card}>
+              <div style={{fontSize:10,color:RB,fontWeight:700,letterSpacing:2,textTransform:"uppercase",marginBottom:4}}>{sessions[0].type}</div>
+              <div style={{fontFamily:"'Barlow Condensed',sans-serif",fontSize:20,fontWeight:700,marginBottom:4}}>{fmtDate(sessions[0].date)}</div>
+              <div style={{fontSize:12,color:MUT,marginBottom:10}}>{(sessions[0].exercises||[]).length} exercises · {fmtMs(sessions[0].duration||0)} · {Math.round(vol(sessions[0])).toLocaleString()} lbs</div>
+              <div style={{display:"flex",flexWrap:"wrap",gap:5}}>
+                {(sessions[0].exercises||[]).map(e=>(
+                  <div key={e.id} style={{background:SURF,border:`1px solid ${BOR}`,borderRadius:6,padding:"4px 10px",fontSize:11,color:MUT,fontWeight:600}}>{e.name||"Unnamed"}</div>
+                ))}
+              </div>
+            </div>
+          </>
+        )}
+
+        {/* Empty state */}
+        {sessions.length===0&&(
+          <div style={{textAlign:"center",padding:"40px 0",color:MUT}}>
+            <BarbellIcon size={48} color={BOR}/>
+            <div style={{fontFamily:"'Barlow Condensed',sans-serif",fontSize:20,fontWeight:700,marginTop:16,marginBottom:8,color:TXT}}>YOUR WORKOUT. TRACKED.</div>
+            <div style={{fontSize:14}}>Start your first session above.</div>
+          </div>
+        )}
+      </div>
+
+      <NavBar view={view} setView={setView}/>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App/>);
+</script>
+</body>
+</html>
